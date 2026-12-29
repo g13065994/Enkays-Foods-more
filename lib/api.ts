@@ -1,0 +1,42 @@
+import { randomUUID } from "node:crypto";
+import { NextResponse } from "next/server";
+import { ZodError } from "zod";
+import { Prisma } from "@prisma/client";
+
+export class ApiError extends Error {
+  constructor(public code: string, message: string, public status = 400, public details?: unknown) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export function requestId() {
+  return randomUUID();
+}
+
+export function apiError(error: unknown, id = requestId()) {
+  if (error instanceof ApiError) {
+    return NextResponse.json({ error: { code: error.code, message: error.message, details: error.details }, requestId: id }, { status: error.status });
+  }
+  if (error instanceof ZodError) {
+    const firstIssue = error.issues[0];
+    const field = firstIssue?.code !== "custom" && firstIssue?.path?.length ? firstIssue.path.join(".") : null;
+    const message = firstIssue ? (field ? field + ": " : "") + firstIssue.message : "Invalid request";
+    return NextResponse.json({ error: { code: "VALIDATION_ERROR", message, details: error.flatten() }, requestId: id }, { status: 400 });
+  }
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    const known: Record<string, [string, string, number]> = {
+      P2002: ["DUPLICATE", `That ${[error.meta?.target].flat().filter(Boolean).join(", ") || "value"} is already in use. Choose another.`, 409],
+      P2003: ["INVALID_REFERENCE", "A linked category, brand or product no longer exists. Refresh and try again.", 400],
+      P2025: ["NOT_FOUND", "That item no longer exists. Refresh the page.", 404],
+    };
+    const match = known[error.code];
+    if (match) return NextResponse.json({ error: { code: match[0], message: match[1] }, requestId: id }, { status: match[2] });
+  }
+  console.error("Unhandled API error", { requestId: id, error });
+  return NextResponse.json({ error: { code: "INTERNAL_ERROR", message: "An unexpected error occurred." }, requestId: id }, { status: 500 });
+}
+
+export function apiSuccess<T>(data: T, meta?: Record<string, unknown>) {
+  return NextResponse.json({ data, ...(meta ? { meta } : {}) });
+}
