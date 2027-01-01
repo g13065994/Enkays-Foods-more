@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { siteUrl } from "@/lib/constants";
 import { introDecision } from "@/lib/intro";
 import { checkoutSchema, priceCart, type PricableProduct } from "@/lib/order";
 import { discountPercent, samePhone, toWhatsAppNumber } from "@/lib/utils";
@@ -49,4 +50,11 @@ test("phone and discount helpers", () => {
   assert.equal(samePhone("08031234567", "+2348031234567"), true);
   assert.equal(discountPercent(75, 100), 25);
   assert.equal(discountPercent(100, 90), null);
+});
+
+test("a badly typed site address never breaks the build", () => {
+  const live = "https://enkays-foods-and-more.vercel.app";
+  assert.equal(siteUrl("shop.example.com"), "https://shop.example.com");
+  assert.equal(siteUrl(' "https://shop.example.com/" '), "https://shop.example.com");
+  for (const bad of [undefined, "", "https://", "not a url", "[your-url]"]) assert.equal(siteUrl(bad), live);
 });
